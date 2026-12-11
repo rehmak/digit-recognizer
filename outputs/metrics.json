@@ -1,0 +1,8 @@
+{
+  "baseline_accuracy": 0.9622222222222222,
+  "mlp_accuracy": 0.9866666666666667,
+  "shifted_baseline": 0.13111111111111112,
+  "shifted_mlp": 0.6955555555555556,
+  "train": 1347,
+  "test": 450
+}

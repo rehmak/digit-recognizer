@@ -1,0 +1,24 @@
+Training images: 1347 (x5 with augmentation = 6735) | Test images: 450
+Logistic regression baseline accuracy: 96.22%
+Neural network accuracy:               98.67%
+On test digits shifted by 1 pixel: baseline 13.11%, neural network 69.56%
+
+Per-digit results (neural network):
+              precision    recall  f1-score   support
+
+           0      0.978     1.000     0.989        45
+           1      0.957     0.978     0.968        46
+           2      1.000     1.000     1.000        44
+           3      1.000     1.000     1.000        46
+           4      1.000     1.000     1.000        45
+           5      0.978     0.978     0.978        46
+           6      1.000     0.978     0.989        45
+           7      0.978     1.000     0.989        45
+           8      1.000     0.930     0.964        43
+           9      0.978     1.000     0.989        45
+
+    accuracy                          0.987       450
+   macro avg      0.987     0.986     0.987       450
+weighted avg      0.987     0.987     0.987       450
+
+Saved web/model.json and outputs/

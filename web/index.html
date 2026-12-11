@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Handwritten digit recognizer</title>
+<meta name="claude:search" content="An interactive handwritten digit recognizer. Draw a number from 0 to 9 on a canvas and a small neural network running in the browser predicts it live, showing confidence bars for every digit and the 8 by 8 image the model actually sees. Also known as an MNIST-style demo or machine learning playground.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Red+Hat+Display:wght@700;800&family=Red+Hat+Text:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE everyday tool, playful but precise
+   IDEA a lab bench: drawing pad on the left, the model's readout on the right
+   PICTURE the drawing pad itself plus live confidence bars
+   COLOUR oxford blue band, white pad, magenta for the winning digit
+   TYPE Red Hat Display + Red Hat Text
+   LAYOUT pad and readout side by side; stacked on phones */
+:root{color-scheme:light dark;--bg:light-dark(#f4f6fb,#070f26);--ink:light-dark(#0b1630,#e8ecf6);--soft:light-dark(#4a5672,#a9b3cc);--panel:light-dark(#ffffff,#0e1a3a);--line:light-dark(#dde2ee,#1d2b52);--mag:light-dark(#d4105a,#ff4f8e);--band:#0b1f4b}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Red Hat Text",system-ui,sans-serif;overflow-x:clip}
+h1,h2{font-family:"Red Hat Display",system-ui,sans-serif;letter-spacing:-.02em;line-height:1.08;margin:0}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+header{background:var(--band);color:#fff;padding:22px max(5vw,16px)}
+header .w{max-width:1040px;margin:0 auto;display:flex;flex-wrap:wrap;justify-content:space-between;align-items:end;gap:8px 24px}
+header h1{font-size:clamp(28px,4vw,40px)}
+header p{margin:6px 0 0;color:#c9d4f5;max-width:56ch}
+header a{color:#fff;font-weight:600}
+main{max-width:1040px;margin:0 auto;padding:24px max(5vw,16px) 40px;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:24px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:20px}
+.padwrap{position:relative;aspect-ratio:1;max-width:420px;margin:0 auto;border-radius:12px;overflow:hidden;border:2px dashed var(--line);background:#fff;touch-action:none}
+canvas#pad{width:100%;height:100%;display:block;cursor:crosshair}
+.hint{position:absolute;inset:0;display:grid;place-items:center;color:#9aa3b8;font-size:18px;pointer-events:none}
+.row{display:flex;flex-wrap:wrap;gap:10px;justify-content:center;margin-top:14px}
+button{font:600 16px "Red Hat Text",sans-serif;min-height:44px;padding:0 20px;border-radius:999px;border:2px solid var(--band);background:var(--band);color:#fff;cursor:pointer}
+button.ghost{background:transparent;color:var(--ink);border-color:var(--line)}
+button:focus-visible{outline:3px solid var(--mag);outline-offset:2px}
+.big{display:flex;align-items:baseline;gap:14px;margin-bottom:6px}
+.big b{font-family:"Red Hat Display";font-size:88px;line-height:1;color:var(--mag);min-width:.6em}
+.big span{color:var(--soft)}
+.bars{display:grid;gap:6px;margin-top:10px}
+.bar{display:grid;grid-template-columns:20px minmax(0,1fr) 52px;align-items:center;gap:10px;font-variant-numeric:tabular-nums}
+.bar i{display:block;height:14px;border-radius:7px;background:var(--line);position:relative;overflow:hidden}
+.bar i em{position:absolute;inset:0 auto 0 0;background:var(--band);border-radius:7px;transition:width .15s}
+:root[data-theme=dark] .bar i em{background:#5b80d6}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]) .bar i em{background:#5b80d6}}
+.bar.top i em{background:var(--mag)}
+.bar small{text-align:right;color:var(--soft)}
+.sees{display:flex;gap:16px;align-items:center;margin-top:18px;padding-top:16px;border-top:1px solid var(--line)}
+canvas#mini{width:96px;height:96px;image-rendering:pixelated;border-radius:6px;border:1px solid var(--line);flex:none}
+.sees p{margin:0;color:var(--soft);font-size:15px}
+footer{max-width:1040px;margin:0 auto;padding:0 max(5vw,16px) 32px;color:var(--soft);font-size:14px}
+@media(max-width:720px){main{grid-template-columns:1fr}.big b{font-size:64px}}
+</style>
+</head>
+<body>
+<header><div class="w">
+  <div><h1>Handwritten digit recognizer</h1><p>Draw a number from 0 to 9. A neural network trained on real handwriting reads it, right here in your browser.</p></div>
+  <a href="https://github.com/rehmak/digit-recognizer">View the code →</a>
+</div></header>
+
+<main>
+  <section class="card">
+    <div class="padwrap"><canvas id="pad" width="280" height="280" aria-label="Drawing pad: draw a digit here"></canvas><div class="hint" id="hint">Draw a digit here</div></div>
+    <div class="row"><button id="clear">Clear</button><button class="ghost" id="sample">Show me an example</button></div>
+  </section>
+  <section class="card" aria-live="polite">
+    <div class="big"><b id="digit">?</b><span id="conf">Waiting for your drawing</span></div>
+    <div class="bars" id="bars"></div>
+    <div class="sees"><canvas id="mini" width="8" height="8" aria-label="The 8 by 8 image the model sees"></canvas>
+      <p>This is what the model actually sees: your drawing shrunk to 8×8 pixels, the same format as its training data.</p></div>
+  </section>
+</main>
+<footer>Model: 64 → 128 (ReLU) → 10 (softmax), trained with scikit-learn on the UCI handwritten digits dataset; <span id="acc">…</span> accuracy on held-out test digits. Built by Rehma Khurram.</footer>
+
+<script>
+{
+const pad=document.getElementById('pad'),ctx=pad.getContext('2d');
+const mini=document.getElementById('mini'),mctx=mini.getContext('2d');
+const bars=document.getElementById('bars'),digitEl=document.getElementById('digit'),confEl=document.getElementById('conf'),hint=document.getElementById('hint');
+let model=null,drawing=false,last=null,timer=null,hasInk=false;
+
+bars.innerHTML=Array.from({length:10},(_,d)=>`<div class="bar" id="b${d}"><span>${d}</span><i><em style="width:0%"></em></i><small>0%</small></div>`).join('');
+
+function reset(){ctx.fillStyle='#fff';ctx.fillRect(0,0,280,280);hasInk=false;hint.style.display='';digitEl.textContent='?';confEl.textContent='Waiting for your drawing';
+  for(let d=0;d<10;d++){const b=document.getElementById('b'+d);b.classList.remove('top');b.querySelector('em').style.width='0%';b.querySelector('small').textContent='0%';}
+  mctx.clearRect(0,0,8,8);}
+reset();
+
+function pos(e){const r=pad.getBoundingClientRect();return{x:(e.clientX-r.left)*280/r.width,y:(e.clientY-r.top)*280/r.height};}
+pad.addEventListener('pointerdown',e=>{drawing=true;last=pos(e);pad.setPointerCapture(e.pointerId);dot(last);});
+pad.addEventListener('pointermove',e=>{if(!drawing)return;const p=pos(e);ctx.strokeStyle='#000';ctx.lineWidth=30;ctx.lineCap='round';ctx.lineJoin='round';ctx.beginPath();ctx.moveTo(last.x,last.y);ctx.lineTo(p.x,p.y);ctx.stroke();last=p;ink();});
+['pointerup','pointercancel'].forEach(t=>pad.addEventListener(t,()=>{drawing=false;predict();}));
+function dot(p){ctx.fillStyle='#000';ctx.beginPath();ctx.arc(p.x,p.y,15,0,7);ctx.fill();ink();}
+function ink(){hasInk=true;hint.style.display='none';clearTimeout(timer);timer=setTimeout(predict,120);}
+
+// Turn the 280x280 drawing into the 8x8 format of the UCI dataset:
+// crop to the ink, fit it into a 32x32 box (keeping its shape), then count
+// the inked pixels in each 4x4 block (0..16), and scale to 0..1.
+function toInput(){
+  const img=ctx.getImageData(0,0,280,280).data;let x0=280,y0=280,x1=-1,y1=-1;
+  for(let y=0;y<280;y++)for(let x=0;x<280;x++){if(img[(y*280+x)*4]<128){if(x<x0)x0=x;if(x>x1)x1=x;if(y<y0)y0=y;if(y>y1)y1=y;}}
+  if(x1<0)return null;
+  const w=x1-x0+1,h=y1-y0+1,s=Math.max(w,h),tmp=document.createElement('canvas');tmp.width=tmp.height=32;
+  const t=tmp.getContext('2d');t.fillStyle='#fff';t.fillRect(0,0,32,32);
+  const dw=w/s*32,dh=h/s*32;t.imageSmoothingEnabled=true;t.drawImage(pad,x0,y0,w,h,(32-dw)/2,(32-dh)/2,dw,dh);
+  const d=t.getImageData(0,0,32,32).data,v=new Array(64).fill(0);
+  for(let y=0;y<32;y++)for(let x=0;x<32;x++){if(d[(y*32+x)*4]<160)v[(y>>2)*8+(x>>2)]++;}
+  return v.map(c=>c/16);
+}
+function forward(x){let a=x;for(const L of model.layers){const out=L.b.slice();for(let i=0;i<a.length;i++){const ai=a[i];if(!ai)continue;const row=L.W[i];for(let j=0;j<out.length;j++)out[j]+=ai*row[j];}
+  if(L.activation==='relu')a=out.map(v=>v>0?v:0);else{const m=Math.max(...out),e=out.map(v=>Math.exp(v-m)),s=e.reduce((p,c)=>p+c,0);a=e.map(v=>v/s);}}return a;}
+
+function show(x,p){const best=p.indexOf(Math.max(...p));digitEl.textContent=best;confEl.textContent=`${(p[best]*100).toFixed(1)}% confident`;
+  p.forEach((v,d)=>{const b=document.getElementById('b'+d);b.classList.toggle('top',d===best);b.querySelector('em').style.width=(v*100).toFixed(1)+'%';b.querySelector('small').textContent=(v*100).toFixed(v<.1?1:0)+'%';});
+  const id=mctx.createImageData(8,8);x.forEach((v,i)=>{const g=255-Math.round(v*255);id.data[i*4]=id.data[i*4+1]=id.data[i*4+2]=g;id.data[i*4+3]=255;});mctx.putImageData(id,0,0);}
+function predict(){if(!model||!hasInk)return;const x=toInput();if(x)show(x,forward(x));}
+
+document.getElementById('clear').addEventListener('click',reset);
+document.getElementById('sample').addEventListener('click',()=>{reset();
+  // a hand-drawn style "3"
+  ctx.strokeStyle='#000';ctx.lineWidth=30;ctx.lineCap='round';ctx.lineJoin='round';ctx.beginPath();
+  ctx.moveTo(90,70);ctx.quadraticCurveTo(140,40,180,75);ctx.quadraticCurveTo(200,115,140,135);ctx.quadraticCurveTo(205,150,185,195);ctx.quadraticCurveTo(150,240,90,210);ctx.stroke();
+  hasInk=true;hint.style.display='none';predict();});
+
+fetch('model.json').then(r=>r.json()).then(m=>{model=m;document.getElementById('acc').textContent=(m.test_accuracy*100).toFixed(1)+'%';predict();})
+  .catch(()=>{confEl.textContent='Could not load the model file.';});
+}
+</script>
+</body>
+</html>
